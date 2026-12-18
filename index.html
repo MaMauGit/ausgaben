@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ausgaben</title>
+  <meta name="description" content="Ausgaben für Lebensmittel und Sonstiges, Monat für Monat">
+  <meta name="theme-color" content="#168c5e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ausgaben">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+  <style>
+    :root {
+      --bg: #f3f6f4;
+      --card: #ffffff;
+      --text: #1a2420;
+      --muted: #5b6a63;
+      --accent: #168c5e;
+      --accent-text: #ffffff;
+      --tint: #e2f3ea;
+      --border: #ccd8d2;
+      --error: #c0262d;
+      --warn-bg: #fff3d6;
+      --warn-text: #5c3d00;
+      --food: #168c5e;
+      --other: #b8650b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1613;
+        --card: #19231f;
+        --text: #eaf1ed;
+        --muted: #98a9a0;
+        --accent: #4fcf9a;
+        --accent-text: #08150f;
+        --tint: #1f3b2f;
+        --border: #34463e;
+        --error: #ff8a8f;
+        --warn-bg: #4a3a12;
+        --warn-text: #ffe2a0;
+        --food: #4fcf9a;
+        --other: #f0a24b;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+               max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+    main { max-width: 1000px; margin: 0 auto; }
+    h1 { font-size: 1.9rem; margin: 6px 0 2px; }
+    h2 { font-size: 1.3rem; margin: 0; }
+    .lead { color: var(--muted); margin: 0; font-size: 1.05rem; }
+
+    .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+    .year { display: flex; align-items: center; gap: 8px; }
+    .year strong { font-size: 1.5rem; min-width: 4.4rem; text-align: center; }
+    .year button { min-width: 48px; }
+
+    .warn {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 1rem;
+      margin-top: 14px;
+    }
+    .warn[hidden] { display: none; }
+
+    .months {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 6px;
+      margin: 18px 0 14px;
+    }
+    .months button { padding: 0 2px; min-height: 48px; position: relative; }
+    .months button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+    .months button.has::after {
+      content: "";
+      position: absolute;
+      top: 6px; right: 6px;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--other);
+    }
+    .months button.now { border-style: dashed; }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+    }
+    .panel-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px; gap: 10px; }
+    .count { color: var(--muted); font-size: 0.95rem; }
+
+    .scroll {
+      max-height: calc(100vh - 360px);
+      max-height: calc(100dvh - 360px);
+      min-height: 260px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      border-top: 1px solid var(--border);
+    }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th {
+      position: sticky; top: 0; z-index: 2;
+      background: var(--card);
+      text-align: left;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 8px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    th.c-date { width: 7.6rem; }
+    th.c-food, th.c-other { width: 8.8rem; text-align: right; }
+    th.c-del { width: 2.9rem; }
+    td { padding: 5px 3px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tfoot td {
+      position: sticky; bottom: 0; z-index: 2;
+      background: var(--tint);
+      border-top: 2px solid var(--accent);
+      border-bottom: 0;
+      font-weight: 700;
+      padding: 12px 8px;
+    }
+    tfoot td.num { text-align: right; white-space: nowrap; }
+
+    input[type="text"] {
+      width: 100%;
+      min-width: 0;
+      font-size: 1.1rem;
+      padding: 10px 8px;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--accent); }
+    input[aria-invalid="true"] { border-color: var(--error); }
+    input.num { text-align: right; }
+    input.food { color: var(--food); }
+    input.other { color: var(--other); }
+    ::placeholder { color: var(--muted); opacity: 0.8; }
+
+    button {
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      min-height: 46px;
+      padding: 0 12px;
+    }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.del { width: 100%; padding: 0; border-color: var(--border); color: var(--muted); font-size: 1.15rem; }
+
+    .panel-foot { margin-top: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .panel-foot button { padding: 0 18px; }
+    .limit { color: var(--muted); font-size: 0.95rem; }
+    .notice { color: var(--error); font-size: 0.95rem; margin: 12px 0 0; }
+    .notice:empty { display: none; }
+
+    .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+    .total { border-radius: 14px; padding: 12px 10px; text-align: center; border: 2px solid var(--border); }
+    .total .k { font-size: 0.9rem; color: var(--muted); }
+    .total .v { font-size: 1.35rem; font-weight: 800; margin-top: 2px; word-break: break-word; }
+    .total.food .v { color: var(--food); }
+    .total.other .v { color: var(--other); }
+    .total.all { background: var(--accent); border-color: var(--accent); }
+    .total.all .k, .total.all .v { color: var(--accent-text); }
+
+    details.backup { margin-top: 16px; background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 4px 16px; }
+    details.backup summary { cursor: pointer; font-weight: 600; font-size: 1.05rem; padding: 14px 0; }
+    .backup-body { padding: 0 0 16px; display: grid; gap: 10px; }
+    .backup-body p { color: var(--muted); margin: 0; font-size: 0.95rem; }
+    .backup-body button { text-align: left; padding: 10px 14px; min-height: 48px; }
+    .status { color: var(--accent); font-weight: 600; min-height: 1.2em; }
+    .status.bad { color: var(--error); }
+    .note { color: var(--muted); font-size: 0.9rem; text-align: center; margin: 18px 6px 0; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    input[type="file"] { display: none; }
+
+    @media (max-width: 819px) {
+      .months { grid-template-columns: repeat(6, 1fr); }
+    }
+    @media (max-width: 639px) {
+      table, tbody, tfoot { display: block; }
+      thead { display: none; }
+      tfoot { display: none; }
+      tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--border);
+      }
+      td { display: block; padding: 0; border: 0; }
+      td.c-date { order: 1; flex: 0 0 7.8rem; }
+      td.c-desc { order: 2; flex: 1 1 8rem; min-width: 0; }
+      td.c-del { order: 3; flex: 0 0 3rem; }
+      td.c-food { order: 4; flex: 1 1 calc(50% - 4px); min-width: 0; }
+      td.c-other { order: 5; flex: 1 1 calc(50% - 4px); min-width: 0; }
+      .scroll { max-height: 62vh; max-height: 62dvh; }
+      .totals { grid-template-columns: 1fr; }
+      .total { display: flex; justify-content: space-between; align-items: center; text-align: left; }
+      .total .v { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="top">
+      <div>
+        <h1>Ausgaben</h1>
+        <p class="lead">Lebensmittel und Sonstiges, Monat für Monat</p>
+      </div>
+      <div class="year" role="group" aria-label="Jahr wählen">
+        <button type="button" id="yPrev" aria-label="Vorheriges Jahr">&#9664;</button>
+        <strong id="yLabel" aria-live="polite"></strong>
+        <button type="button" id="yNext" aria-label="Nächstes Jahr">&#9654;</button>
+      </div>
+    </header>
+
+    <div class="warn" id="warn" hidden role="alert">
+      Achtung: Dieses Gerät erlaubt gerade kein Speichern. Eingaben gehen verloren, sobald die App geschlossen wird.
+    </div>
+
+    <nav class="months" id="months" role="tablist" aria-label="Monat wählen"></nav>
+
+    <section class="panel" aria-labelledby="monthTitle">
+      <div class="panel-head">
+        <h2 id="monthTitle"></h2>
+        <span class="count" id="rowCount"></span>
+      </div>
+
+      <div class="scroll" id="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th class="c-date">Datum</th>
+              <th class="c-desc">Beschreibung</th>
+              <th class="c-food">Lebensmittel (€)</th>
+              <th class="c-other">Sonstiges (€)</th>
+              <th class="c-del"><span class="sr">Löschen</span></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2">Summe</td>
+              <td class="num" id="sumFood"></td>
+              <td class="num" id="sumOther"></td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="panel-foot">
+        <button type="button" id="addBtn">+ Zeile hinzufügen</button>
+        <span class="limit" id="limit"></span>
+      </div>
+      <p class="notice" id="notice" role="status"></p>
+
+      <div class="totals" aria-label="Summen des Monats">
+        <div class="total food"><div class="k">Lebensmittel</div><div class="v" id="cardFood"></div></div>
+        <div class="total other"><div class="k">Sonstiges</div><div class="v" id="cardOther"></div></div>
+        <div class="total all"><div class="k" id="cardAllLabel">Gesamt</div><div class="v" id="cardAll"></div></div>
+      </div>
+    </section>
+
+    <details class="backup">
+      <summary>Sichern und Laden</summary>
+      <div class="backup-body">
+        <p>Die Daten liegen nur auf diesem Gerät. Mit der Sicherung legst du das ganze Jahr als Datei in der Dateien-App ab (im Teilen-Menü „In Dateien sichern“ wählen). So kannst du ein Jahr abschließen und danach ein neues beginnen.</p>
+        <button type="button" id="btnBackup">Jahr als Sicherungsdatei speichern</button>
+        <button type="button" id="btnCsv">Jahr als Tabelle speichern (für Excel)</button>
+        <button type="button" id="btnLoad">Sicherungsdatei laden</button>
+        <input type="file" id="fileIn" accept=".json,application/json,text/plain">
+        <div class="status" id="status" role="status"></div>
+      </div>
+    </details>
+
+    <p class="note">Alles wird nur auf diesem Gerät gerechnet und gespeichert, es werden keine Daten gesendet. Mit einem neuen Jahr beginnst du über die Pfeile oben. Version 1</p>
+  </main>
+
+  <script src="app.js"></script>
+  <script>
+    (function () {
+      var A = window.Ausgaben;
+      var KEY = 'ausgaben-daten';
+
+      var $ = function (id) { return document.getElementById(id); };
+      var rowsEl = $('rows'), scrollEl = $('scroll'), monthsEl = $('months');
+      var warnEl = $('warn'), noticeEl = $('notice'), statusEl = $('status');
+
+      var now = new Date();
+      var view = { year: now.getFullYear(), month: now.getMonth() + 1 };
+      var data = load();
+
+      // ---------- Speichern und Laden (nur lokal auf dem Gerät) ----------
+      function load() {
+        try {
+          var text = window.localStorage.getItem(KEY);
+          if (text) return A.sanitizeData(JSON.parse(text));
+        } catch (e) { /* defekt oder nicht erlaubt: leer starten */ }
+        return { years: {} };
+      }
+
+      // ---------- Zugriff auf die Zeilen des gezeigten Monats ----------
+      function monthRows(year, month) {
+        var y = data.years[String(year)];
+        return (y && y[String(month)]) || null;
+      }
+      function currentRows() {
+        var y = String(view.year), m = String(view.month);
+        if (!data.years[y]) data.years[y] = {};
+        if (!data.years[y][m]) data.years[y][m] = [];
+        return data.years[y][m];
+      }
+      // Kopie ohne leere Endzeilen (die Ansicht behält sie, gespeichert werden sie nicht)
+      function cleanCopy() {
+        var copy = { years: {} };
+        Object.keys(data.years).forEach(function (y) {
+          var ms = {};
+          Object.keys(data.years[y]).forEach(function (m) {
+            var rows = data.years[y][m].slice();
+            while (rows.length && A.isEmptyRow(rows[rows.length - 1])) rows.pop();
+            if (rows.length) ms[m] = rows;
+          });
+          if (Object.keys(ms).length) copy.years[y] = ms;
+        });
+        return copy;
+      }
+      function persist() {
+        try {
+          window.localStorage.setItem(KEY, JSON.stringify({ v: 1, years: cleanCopy().years }));
+          warnEl.hidden = true;
+        } catch (e) {
+          warnEl.hidden = false;
+        }
+      }
+
+      // ---------- Monats-Reiter und Jahr ----------
+      function buildTabs() {
+        monthsEl.textContent = '';
+        for (var m = 1; m <= 12; m++) {
+          (function (mm) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.setAttribute('role', 'tab');
+            b.dataset.month = String(mm);
+            b.textContent = A.MONTHS_SHORT[mm - 1];
+            b.setAttribute('aria-label', A.MONTHS[mm - 1]);
+            b.addEventListener('click', function () { view.month = mm; renderMonth(); });
+            monthsEl.appendChild(b);
+          })(m);
+        }
+      }
+      function refreshTabs() {
+        var tabs = monthsEl.children;
+        var realNow = new Date();
+        for (var i = 0; i < tabs.length; i++) {
+          var mm = i + 1;
+          var rows = monthRows(view.year, mm);
+          var has = !!(rows && rows.some(function (r) { return !A.isEmptyRow(r); }));
+          tabs[i].setAttribute('aria-selected', mm === view.month ? 'true' : 'false');
+          tabs[i].classList.toggle('has', has);
+          tabs[i].classList.toggle('now', view.year === realNow.getFullYear() && mm === realNow.getMonth() + 1);
+        }
+        $('yLabel').textContent = String(view.year);
+        $('yPrev').disabled = view.year <= A.MIN_YEAR;
+        $('yNext').disabled = view.year >= A.MAX_YEAR;
+      }
+
+      // ---------- Zeilen ----------
+      function inputEl(cls, ph, label, max) {
+        var i = document.createElement('input');
+        i.type = 'text';
+        i.className = cls;
+        i.placeholder = ph;
+        i.maxLength = max;
+        i.autocomplete = 'off';
+        i.setAttribute('aria-label', label);
+        return i;
+      }
+
+      function createRow(row) {
+        var tr = document.createElement('tr');
+        tr.dataset.id = row.id;
+
+        function cell(cls, child) {
+          var td = document.createElement('td');
+          td.className = cls;
+          td.appendChild(child);
+          tr.appendChild(td);
+        }
+
+        var dateIn = inputEl('date', 'Datum', 'Datum', 10);
+        dateIn.setAttribute('inputmode', 'numeric');
+        var descIn = inputEl('desc', 'Beschreibung', 'Beschreibung', A.MAX_DESC);
+        descIn.setAttribute('autocapitalize', 'sentences');
+        var foodIn = inputEl('num food', 'Lebensmittel', 'Lebensmittel in Euro', A.MAX_AMOUNT_TEXT);
+        foodIn.setAttribute('inputmode', 'decimal');
+        var otherIn = inputEl('num other', 'Sonstiges', 'Sonstiges in Euro', A.MAX_AMOUNT_TEXT);
+        otherIn.setAttribute('inputmode', 'decimal');
+        var del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'del';
+        del.textContent = '\u2715';
+        del.setAttribute('aria-label', 'Zeile löschen');
+
+        dateIn.value = row.date;
+        descIn.value = row.desc;
+        foodIn.value = row.food;
+        otherIn.value = row.other;
+
+        cell('c-date', dateIn);
+        cell('c-desc', descIn);
+        cell('c-food', foodIn);
+        cell('c-other', otherIn);
+        cell('c-del', del);
+
+        function markDate(final) {
+          var v = dateIn.value.trim();
+          var bad = false;
+          if (v !== '') {
+            var n = A.normalizeDate(v, view.year, view.month);
+            bad = final ? (!n.ok || !n.inMonth) : (n.ok && !n.inMonth);
+          }
+          dateIn.setAttribute('aria-invalid', bad ? 'true' : 'false');
+        }
+        function markAmount(inp, final) {
+          var v = inp.value;
+          var bad = false;
+          if (v.trim() !== '') {
+            var p = A.parseAmount(v);
+            bad = !p.ok && final;
+          }
+          inp.setAttribute('aria-invalid', bad ? 'true' : 'false');
+        }
+        function normAmount(inp, key) {
+          var p = A.parseAmount(inp.value);
+          if (p.ok && p.cents !== null) inp.value = A.formatCents(p.cents, false);
+          row[key] = inp.value;
+          markAmount(inp, true);
+        }
+
+        markDate(true); markAmount(foodIn, true); markAmount(otherIn, true);
+
+        dateIn.addEventListener('input', function () {
+          row.date = dateIn.value; markDate(false); afterEdit(row);
+        });
+        dateIn.addEventListener('blur', function () {
+          var n = A.normalizeDate(dateIn.value, view.year, view.month);
+          if (n.ok && !n.empty) dateIn.value = n.text;
+          row.date = dateIn.value;
+          markDate(true);
+          afterEdit(row);
+        });
+        descIn.addEventListener('input', function () { row.desc = descIn.value; afterEdit(row); });
+        foodIn.addEventListener('input', function () { row.food = foodIn.value; markAmount(foodIn, false); afterEdit(row); });
+        foodIn.addEventListener('blur', function () { normAmount(foodIn, 'food'); afterEdit(row); });
+        otherIn.addEventListener('input', function () { row.other = otherIn.value; markAmount(otherIn, false); afterEdit(row); });
+        otherIn.addEventListener('blur', function () { normAmount(otherIn, 'other'); afterEdit(row); });
+
+        // Eingabetaste: zum nächsten Feld, am Zeilenende zur nächsten Zeile
+        [dateIn, descIn, foodIn, otherIn].forEach(function (inp, idx, arr) {
+          inp.addEventListener('keydown', function (ev) {
+            if (ev.key !== 'Enter') return;
+            ev.preventDefault();
+            if (idx < arr.length - 1) { arr[idx + 1].focus(); return; }
+            var next = tr.nextElementSibling;
+            if (!next && currentRows().length < A.MAX_ROWS) { addRow(); return; }
+            if (next) next.querySelector('input.date').focus();
+          });
+        });
+
+        del.addEventListener('click', function () {
+          if (!A.isEmptyRow(row)) {
+            var label = row.desc.trim() ? '\u201E' + row.desc.trim() + '\u201C' : 'diese Zeile';
+            if (!window.confirm(label + ' wirklich löschen?')) return;
+          }
+          var rows = currentRows();
+          var idx = rows.indexOf(row);
+          if (idx >= 0) rows.splice(idx, 1);
+          tr.remove();
+          if (rows.length === 0) appendEmptyRow();
+          persist();
+          refreshAll();
+        });
+
+        return tr;
+      }
+
+      function appendEmptyRow() {
+        var rows = currentRows();
+        var r = A.emptyRow();
+        rows.push(r);
+        var tr = createRow(r);
+        rowsEl.appendChild(tr);
+        return tr;
+      }
+
+      // Immer eine freie Zeile am Ende, solange noch Platz ist
+      function ensureTrailing() {
+        var rows = currentRows();
+        if (rows.length < A.MAX_ROWS && (rows.length === 0 || !A.isEmptyRow(rows[rows.length - 1]))) {
+          appendEmptyRow();
+        }
+      }
+
+      function afterEdit() {
+        ensureTrailing();
+        persist();
+        refreshAll();
+      }
+
+      function addRow() {
+        var rows = currentRows();
+        if (rows.length >= A.MAX_ROWS) return;
+        var tr = appendEmptyRow();
+        persist();
+        refreshAll();
+        scrollEl.scrollTop = scrollEl.scrollHeight;
+        var inp = tr.querySelector('input.date');
+        if (inp) inp.focus();
+      }
+
+      // ---------- Anzeige aktualisieren ----------
+      function refreshInherited() {
+        var rows = currentRows();
+        var dates = A.effectiveDates(rows, view.year, view.month);
+        var trs = rowsEl.children;
+        for (var i = 0; i < trs.length && i < rows.length; i++) {
+          var inp = trs[i].querySelector('input.date');
+          var hasOwn = rows[i].date.trim() !== '';
+          inp.placeholder = hasOwn ? 'Datum' : (i > 0 && dates[i - 1] ? dates[i - 1] : 'Datum');
+        }
+      }
+
+      function refreshTotals() {
+        var rows = currentRows();
+        var t = A.monthTotals(rows);
+        $('sumFood').textContent = A.formatEuro(t.food);
+        $('sumOther').textContent = A.formatEuro(t.other);
+        $('cardFood').textContent = A.formatEuro(t.food);
+        $('cardOther').textContent = A.formatEuro(t.other);
+        $('cardAll').textContent = A.formatEuro(t.total);
+        $('cardAllLabel').textContent = 'Gesamt ' + A.MONTHS[view.month - 1];
+      }
+
+      function refreshNotice() {
+        var rows = currentRows();
+        var outside = 0, badAmount = 0;
+        rows.forEach(function (r) {
+          var n = A.normalizeDate(r.date, view.year, view.month);
+          if (n.ok && !n.empty && !n.inMonth) outside++;
+          if (!n.ok) outside++;
+          if (!A.parseAmount(r.food).ok) badAmount++;
+          if (!A.parseAmount(r.other).ok) badAmount++;
+        });
+        var parts = [];
+        if (outside) parts.push((outside === 1 ? 'Ein Datum liegt' : outside + ' Daten liegen') +
+          ' nicht in ' + A.MONTHS[view.month - 1] + ' ' + view.year + ' oder ist ungültig (rot markiert).');
+        if (badAmount) parts.push((badAmount === 1 ? 'Ein Betrag ist' : badAmount + ' Beträge sind') +
+          ' ungültig und zählt nicht mit (rot markiert).');
+        noticeEl.textContent = parts.join(' ');
+      }
+
+      function refreshCount() {
+        var rows = currentRows();
+        var used = rows.filter(function (r) { return !A.isEmptyRow(r); }).length;
+        $('rowCount').textContent = used + ' von ' + A.MAX_ROWS + ' Zeilen';
+        var full = rows.length >= A.MAX_ROWS;
+        $('addBtn').disabled = full;
+        $('limit').textContent = full ? 'Mehr als ' + A.MAX_ROWS + ' Zeilen pro Monat sind nicht möglich.' : '';
+      }
+
+      function refreshAll() {
+        refreshInherited();
+        refreshTotals();
+        refreshNotice();
+        refreshCount();
+        refreshTabs();
+      }
+
+      function renderMonth() {
+        $('monthTitle').textContent = A.MONTHS[view.month - 1] + ' ' + view.year;
+        rowsEl.textContent = '';
+        var rows = currentRows();
+        rows.forEach(function (r) { rowsEl.appendChild(createRow(r)); });
+        if (rows.length === 0 || !A.isEmptyRow(rows[rows.length - 1])) ensureTrailing();
+        scrollEl.scrollTop = 0;
+        refreshAll();
+      }
+
+      // ---------- Jahr wechseln ----------
+      $('yPrev').addEventListener('click', function () { if (view.year > A.MIN_YEAR) { view.year--; renderMonth(); } });
+      $('yNext').addEventListener('click', function () { if (view.year < A.MAX_YEAR) { view.year++; renderMonth(); } });
+      $('addBtn').addEventListener('click', addRow);
+
+      // ---------- Sichern und Laden ----------
+      function say(text, bad) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (bad ? ' bad' : '');
+      }
+
+      function giveFile(name, mime, text) {
+        var blob = new Blob([text], { type: mime });
+        var file = null;
+        try { file = new File([blob], name, { type: mime }); } catch (e) { file = null; }
+        function download() {
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+          say('Datei „' + name + '“ wurde erstellt.');
+        }
+        if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+          navigator.share({ files: [file], title: name }).then(function () {
+            say('Datei „' + name + '“ wurde weitergegeben.');
+          }).catch(function (e) {
+            if (e && e.name === 'AbortError') { say(''); return; }
+            download();
+          });
+        } else {
+          download();
+        }
+      }
+
+      $('btnBackup').addEventListener('click', function () {
+        var backup = A.makeBackup(view.year, cleanCopy());
+        giveFile('Ausgaben-' + view.year + '-Sicherung.json', 'application/json', JSON.stringify(backup));
+      });
+
+      $('btnCsv').addEventListener('click', function () {
+        var months = cleanCopy().years[String(view.year)] || {};
+        var csv = '\ufeff' + A.toCsv(view.year, months);
+        giveFile('Ausgaben-' + view.year + '.csv', 'text/csv;charset=utf-8', csv);
+      });
+
+      $('btnLoad').addEventListener('click', function () { $('fileIn').value = ''; $('fileIn').click(); });
+      $('fileIn').addEventListener('change', function () {
+        var f = $('fileIn').files && $('fileIn').files[0];
+        if (!f) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var parsed = null;
+          try { parsed = A.readBackup(JSON.parse(String(reader.result))); } catch (e) { parsed = null; }
+          if (!parsed) { say('Diese Datei ist keine Sicherung dieser App.', true); return; }
+          var existing = data.years[String(parsed.year)];
+          if (existing && Object.keys(existing).length) {
+            if (!window.confirm('Die vorhandenen Daten für ' + parsed.year + ' werden durch die Datei ersetzt. Fortfahren?')) {
+              say('Abgebrochen.'); return;
+            }
+          }
+          if (Object.keys(parsed.months).length) data.years[String(parsed.year)] = parsed.months;
+          else delete data.years[String(parsed.year)];
+          view.year = parsed.year;
+          persist();
+          renderMonth();
+          say('Sicherung für ' + parsed.year + ' geladen.');
+        };
+        reader.onerror = function () { say('Die Datei konnte nicht gelesen werden.', true); };
+        reader.readAsText(f);
+      });
+
+      // ---------- Start ----------
+      buildTabs();
+      renderMonth();
+
+      try {
+        if (navigator.storage && navigator.storage.persist) {
+          navigator.storage.persist().catch(function () {});
+        }
+      } catch (e) { /* nicht schlimm */ }
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('sw.js').catch(function () {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
